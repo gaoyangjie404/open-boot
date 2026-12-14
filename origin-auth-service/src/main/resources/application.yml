@@ -1,0 +1,8 @@
+server:
+  port: 18081
+  address: ${BIND_ADDRESS:127.0.0.1}
+spring:
+  application:
+    name: origin-auth-service
+  config:
+    import: classpath:origin-data.yml

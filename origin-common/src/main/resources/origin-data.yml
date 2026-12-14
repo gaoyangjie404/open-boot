@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:23386/origin?connectionTimeZone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USER:origin}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:16379}
+      password: ${REDIS_PASSWORD}
+sa-token:
+  token-name: origin-token
+  timeout: 7200
+  is-read-cookie: false
+  is-read-body: false
+  is-share: false

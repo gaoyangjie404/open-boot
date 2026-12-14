@@ -1,0 +1,17 @@
+server:
+  port: 18090
+  address: ${BIND_ADDRESS:127.0.0.1}
+spring:
+  application:
+    name: origin-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: auth
+              uri: ${AUTH_URI:http://127.0.0.1:18081}
+              predicates: [Path=/api/auth/**]
+            - id: system
+              uri: ${SYSTEM_URI:http://127.0.0.1:18082}
+              predicates: [Path=/api/system/**]

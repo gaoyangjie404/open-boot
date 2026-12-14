@@ -1,0 +1,61 @@
+package com.open.origin;
+
+import cn.dev33.satoken.stp.StpUtil;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+    private final AccountMapper accounts;
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final String dummy = encoder.encode("invalid");
+
+    public AuthController(AccountMapper accounts) {
+        this.accounts = accounts;
+    }
+
+    @Bean
+    ApplicationRunner bootstrap(@Value("${ORIGIN_ADMIN_PASSWORD:}") String password) {
+        return args -> {
+            if (password.isBlank() || accounts.find("default", "admin") != null) return;
+            if (password.length() < 12) throw new IllegalArgumentException("初始密码至少 12 位");
+            Account admin = new Account();
+            admin.tenantId = "default";
+            admin.username = "admin";
+            admin.roleCode = "ADMIN";
+            admin.passwordHash = encoder.encode(password);
+            try {
+                accounts.insert(admin);
+            } catch (DuplicateKeyException race) {
+                if (accounts.find("default", "admin") == null) throw race;
+            }
+        };
+    }
+
+    record Login(@NotBlank @Size(max=40) String tenant, @NotBlank @Size(max=50) String username,
+                 @NotBlank @Size(max=72) String password) {}
+
+    @PostMapping("/login")
+    public Map<String, String> login(@Valid @RequestBody Login login) {
+        Account account = accounts.find(login.tenant(), login.username());
+        if (!encoder.matches(login.password(), account == null ? dummy : account.passwordHash) || account == null)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "租户、用户名或密码错误");
+        StpUtil.login(account.id);
+        return Map.of("token", StpUtil.getTokenValue(), "tenant", account.tenantId, "username", account.username);
+    }
+
+    @PostMapping("/logout")
+    public void logout() {
+        StpUtil.logout();
+    }
+}
