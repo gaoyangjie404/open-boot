@@ -2,6 +2,7 @@ package com.open.origin;
 
 import cn.dev33.satoken.stp.StpUtil;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -10,6 +11,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
@@ -33,6 +36,7 @@ public class AuthController {
             admin.tenantId = "default";
             admin.username = "admin";
             admin.roleCode = "ADMIN";
+            admin.tenantManager = true;
             admin.passwordHash = encoder.encode(password);
             try {
                 accounts.insert(admin);
@@ -46,15 +50,22 @@ public class AuthController {
                  @NotBlank @Size(max=72) String password) {}
 
     @PostMapping("/login")
-    public Map<String, String> login(@Valid @RequestBody Login login) {
-        Account account = accounts.find(login.tenant(), login.username());
-        if (!encoder.matches(login.password(), account == null ? dummy : account.passwordHash) || account == null)
+    @Audited(value = "账号登录", login = true)
+    @Transactional
+    public Map<String, String> login(@Valid @RequestBody Login login, HttpServletRequest request) {
+        Account account = accounts.selectOne(new QueryWrapper<Account>().eq("tenant_id", login.tenant())
+                .eq("username", login.username()).eq("deleted", false).last("FOR UPDATE"));
+        AuditTrail.loginAttempt(request, account, account == null ? accounts.knownTenant(login.tenant()) : account.tenantId);
+        if (login.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 ||
+                !encoder.matches(login.password(), account == null ? dummy : account.passwordHash)
+                || account == null || !account.enabled)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "租户、用户名或密码错误");
         StpUtil.login(account.id);
         return Map.of("token", StpUtil.getTokenValue(), "tenant", account.tenantId, "username", account.username);
     }
 
     @PostMapping("/logout")
+    @Audited("退出登录")
     public void logout() {
         StpUtil.logout();
     }

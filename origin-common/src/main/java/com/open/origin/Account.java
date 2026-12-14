@@ -11,4 +11,11 @@ public class Account {
     @JsonIgnore
     public String passwordHash;
     public String roleCode;
+    public String departmentCode = "";
+    public String jobCode = "";
+    public String nickname;
+    public boolean enabled = true;
+    public boolean deleted;
+    public boolean tenantManager;
+    public int revision;
 }

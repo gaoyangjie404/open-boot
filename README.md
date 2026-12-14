@@ -4,10 +4,10 @@
 
 | 入口 | 地址或端口 | 职责 |
 | --- | --- | --- |
-| open-vue | http://127.0.0.1:5173 | Vue 3 登录和用户目录 |
+| open-vue | http://127.0.0.1:5173 | Vue 3 登录、用户管理和日志审计 |
 | origin-server | 18080 | 单体入口 |
 | origin-auth-service | 18081 | 登录、退出、数据库迁移 |
-| origin-system-service | 18082 | 只读用户列表 |
+| origin-system-service | 18082 | 用户管理、租户绑定、审计检索和 CSV 导出 |
 | origin-gateway | 18090 | 微服务 API 入口 |
 | Docker Compose | MySQL 23386 / Redis 16379 | 仅绑定回环地址 |
 
@@ -49,9 +49,76 @@ java -jar origin-gateway/target/origin-gateway-1.0.0-SNAPSHOT.jar
 
 前端启动前设置 `$env:ORIGIN_API='http://127.0.0.1:18090'`。默认网关使用本机固定地址。两个模式同时运行时，在后端目录 `open` 执行 `.\smoke.ps1` 验证跨模式登录、访问、退出及旧令牌失效。脚本适用于本地初始管理员未改密的环境。
 
+## 系统管理 · 用户管理
+
+打开 [用户管理](http://127.0.0.1:5173/#/users)。[Flyway V3](origin-auth/src/main/resources/db/migration/V3__user_management.sql) 先将已有租户代码写入 sys_tenant，再扩展 sys_user。升级时先备份身份库，优先启动认证服务或单体完成迁移，然后升级系统服务和前端。MySQL 的 DDL 不保证整体回滚，回退前应核对迁移后的新增数据。
+
+- 普通 ADMIN 只可维护当前租户。初始 default/admin 带 tenant_manager 标记，可在新增用户时勾选“同时创建租户并开通首位管理员”。新租户与首位 ADMIN 同事务创建，managed_by 只授权创建者管理该租户的用户。升级前其他租户不会自动授权给初始管理员。创建新 ADMIN 不会赋予开户权限。
+- 每个账号绑定一个租户，租户内用户名唯一。在编辑中改变绑定租户属于转移，用户 ID 和密码保留，原租户下无法再登录。确认目标角色后保存。原审计记录不迁移。看板和审计仍以登录租户为准。
+- 受保护账号包括当前登录账号及初始管理员。每个租户至少保留一个启用的管理员。修改资料、重置密码、停用、转移或删除会注销目标账号的旧会话。删除为逻辑删除，清除昵称、替换登录名与密码散列并释放用户名，不能从界面恢复。
+- 密码至少 12 个字符且 UTF-8 不超过 72 字节。新增及改名允许 2 至 50 个中文、英文字母、数字、点、下划线和短横线。角色使用本租户配置。新建账号默认选中 MEMBER，初始权限只有当前会话。
+
+以下路径统一以 /api/system/users 为前缀，使用 origin-token 请求头。原 GET 列表仍返回当前租户未删除用户的 id、username、role 数组。
+
+| 请求 | 参数及结果 |
+| --- | --- |
+| GET /scope | 返回 home、canCreateTenant 和可管理租户 tenants |
+| GET /options | 必传 tenantId，返回有效的 roles、departments、jobs 选项 |
+| GET /page | tenantId、keyword、role、department、job、enabled、page、size，默认每页 10 条，最多 100 条。关键字匹配用户名、昵称或 ID |
+| GET /{id} | 返回详情、protectedAccount、revision，不返回密码散列 |
+| POST 根路径 | username、nickname（可为空串）、tenantId、role、enabled、password；创建租户时另传 newTenantName |
+| PUT /{id} | 完整资料和 revision，不接受密码。可调角色、状态和租户 |
+| PUT /{id}/password | password、revision |
+| DELETE /{id}?revision=版本号 | 逻辑删除 |
+
+冲突或过期版本返回 409，重新加载后核对资料。写操作由服务端校验授权，使用事务和行锁，Redis 会话注销与数据库提交不属于同一个分布式事务。新增管理接口均标记 @Audited。
+
+## 角色、菜单、部门和岗位
+
+[V4 迁移](origin-auth/src/main/resources/db/migration/V4__organization.sql) 保留原有角色编码，已有用户部门和岗位默认为空。每个租户初始化 27 个内置页面及 ADMIN、MEMBER，新租户开户事务也会初始化。组织配置仅限当前登录租户。升级前备份身份库，先由单体或认证服务执行迁移，再更新系统服务和前端。
+
+1. 在 [部门管理](http://127.0.0.1:5173/#/departments) 建立上下级部门，可选本租户启用的负责人。禁止循环、直接停用或删除仍有下级及用户的部门。负责人停用、转移、删除前须先解除负责关系。
+2. 在 [岗位管理](http://127.0.0.1:5173/#/jobs) 维护名称、编码、说明、排序和状态。岗位在租户内共享，不限定某个部门。
+3. 在 [菜单管理](http://127.0.0.1:5173/#/menus) 调整标题、分组、排序、启停。自定义菜单使用纯文本说明页。内置菜单绑定固定组件，不允许删除。核心入口保留。新增业务页面需要在前端注册视图，同时在后端校验权限。
+4. 在 [角色管理](http://127.0.0.1:5173/#/roles) 按菜单授权查看，部门和岗位可另选维护，日志可另选导出。ADMIN 保留全部启用权限。角色、菜单和账号写入只允许 ADMIN。所有账号保留当前会话入口。撤权后下个请求重新校验，非管理员导航在切换页面、窗口重新聚焦或请求被拒时更新。
+5. 在用户管理新增或编辑，按租户选择一个角色、一个可选部门和一个可选岗位，分别使用 role、department、job 编码。同租户未传部门或岗位时保留原值，空字符串表示解除绑定。切换租户时前端重置角色并清空组织关系，服务端校验目标租户。管理员也可从角色、部门和岗位列表点击人数进入对应用户筛选。
+
+用户目录授权可选 ALL（本租户全部）、DEPARTMENT（本部门，不含下级，无部门时仅本人）、SELF（仅本人）。该范围约束用户列表、分页、详情和看板用户统计。没有用户目录权限时看板只显示快捷入口。日志授权按整个租户生效，部门和岗位不自动授予业务权限。
+
+| 接口 | 说明 |
+| --- | --- |
+| GET /api/system/access | 当前账号的角色、部门、岗位和有效菜单及操作权限 |
+| GET /api/system/organization/{kind} | 当前租户数据及关联数。kind 取 roles、menus、departments、jobs |
+| POST /api/system/organization/{kind} | 新增，编码不可变。菜单小写，其余大写，可含数字、短横线和下划线 |
+| PUT /api/system/organization/{kind}/{code} | 完整配置和 revision。角色需提交 menus、writes、dataScope，部门可传 parent 和 leaderId |
+| DELETE /api/system/organization/{kind}/{code}?revision=版本号 | 删除自定义配置。有关联或版本冲突返回 409 |
+
+## 日志审计
+
+管理员登录后打开 [登录日志](http://127.0.0.1:5173/#/logins) 或 [操作日志](http://127.0.0.1:5173/#/operations)。首次升级由单体或认证服务执行 [Flyway V2](origin-auth/src/main/resources/db/migration/V2__audit_events.sql)。独立模式需先完成迁移再启用系统服务。仅记录启用后的事件。
+
+| 请求 | 说明 |
+| --- | --- |
+| GET /api/system/audit/{category} | 返回 items、total、failures 和字符串 snapshot。每项包含详情，按事件完成时间和 ID 倒序 |
+| GET /api/system/audit/{category}/export | 以相同条件导出 UTF-8 CSV，忽略页号和页大小，超过 5000 条返回 400。无删除或清空接口 |
+
+category 取 logins 或 operations。请求头 origin-token 必填。未登录返回 401，没有对应日志查看或导出权限返回 403，租户从会话账号查库确定。查询参数均可选。
+
+- username、ip、action、requestId 为子串过滤。result 取 success 或 failure，HTTP 状态从 400 起计为失败。
+- from 含起点，until 不含终点，均为 Unix 毫秒。前端将北京时间结束日期转为次日零时，页面和 CSV 均按北京时间展示。
+- page 从 1 开始，size 默认 10，最大 100。翻页和导出带回首次查询的 snapshot，限制事件 ID 上界。重新查询和刷新时去掉上界。导出使用已提交的查询条件。列表和导出本身也会写操作日志。
+
+### 接入新业务
+
+在 Spring MVC 控制器方法上标记 `@Audited("操作名称")`，业务自身仍需执行鉴权、租户校验与数据权限检查。参考 [UserController](origin-system/src/main/java/com/open/origin/UserController.java)。[AuditTrail](origin-common/src/main/java/com/open/origin/AuditTrail.java) 在请求前读会话身份，结束时同步写一条记录，响应头 X-Request-Id 用于关联事件。没有注解的接口、后台任务和网关直接拒绝的请求不在该采集范围。
+
+- 登录失败时仅归属数据库可识别的租户，未匹配用户名显示为“未匹配账号”。失败记录中的账号是尝试登录的目标。无法归属租户的事件保留空 tenant_id，各租户均查不到。退出登录属于操作日志。
+- 连接 IP 来自服务端直接连接，对代理部署可能仅代表网关。浏览器和系统为 User-Agent 推断。仅写入白名单字段，不记录请求体、查询串、响应内容、凭据或原始客户端头。
+- 写入失败时记录请求 ID 和状态并保留原业务结果，可能漏记。当前没有自动清理、归档、防篡改副本或持久重试。部署前需确定保留周期，配置数据库权限、容量告警并核对备份策略。
+
 ## 可选组件与验证边界
 
 - 通过 `docker compose --profile mq up -d rabbitmq` 启动 RabbitMQ，管理界面端口 15674，AMQP 端口 15673。当前仅提供容器配置，尚无业务消息生产者或消费者。
 - Maven 的 nacos profile 为三个微服务入口加入服务发现及负载均衡依赖。另需可访问的 Nacos、连接地址、凭据和网络配置。使用发现路由时设置 AUTH_URI 为 lb://origin-auth-service，SYSTEM_URI 为 lb://origin-system-service。未验证注册中心联调。
-- Maven 测试使用 H2、模拟登录身份和并发插入冲突。真实 MySQL、Redis 和网关通过 smoke.ps1 验证。现有演示仅含固定角色、租户隔离、登录、退出和只读列表。生产上线前需补充安全配置和权限管理，详见设计文档。
+- Maven 测试使用 H2、模拟登录身份和并发插入冲突。真实 MySQL、Redis 和网关通过 smoke.ps1 验证，该脚本会新增本地审计记录。生产上线前需补充安全配置和权限管理，详见设计文档。
 - 前台运行的应用使用 Ctrl+C 停止。使用 `docker compose --profile mq stop` 停止中间件并保留数据。重新打包前先停止正在运行的 JAR。
