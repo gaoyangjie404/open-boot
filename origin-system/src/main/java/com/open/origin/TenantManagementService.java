@@ -1,8 +1,10 @@
 package com.open.origin;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -20,6 +22,7 @@ public class TenantManagementService {
     public record Tenant(String id, String name, long userCount, long enabledUserCount,
                          boolean current, boolean managed) {}
     public record Page(List<Tenant> items, long total) {}
+    public record CreateInput(String tenantId, String tenantName) {}
 
     public Page page(String keyword, int page, int size) {
         var actor = access.require("tenants", false);
@@ -46,5 +49,25 @@ public class TenantManagementService {
                 actor.tenantId.equals(rs.getString(1)), rs.getObject(5) != null && actor.id.equals(rs.getLong(5))),
                 actor.tenantId, actor.tenantManager, actor.id, term, term, term, actor.tenantId, size, offset);
         return new Page(items, total);
+    }
+
+    @Transactional
+    public Tenant create(String tenantId, String tenantName) {
+        Account actor = access.require("tenants", true);
+        if (!actor.tenantManager)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权创建租户");
+        if (tenantId == null || !tenantId.matches("[a-z][a-z0-9_-]{1,39}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "租户代码须为小写字母开头，2-40 位，仅含小写字母、数字、下划线和短横线");
+        if (tenantName == null || tenantName.isBlank() || tenantName.length() > 80)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "租户名称不能为空且不超过 80 字符");
+
+        try {
+            jdbc.update("INSERT INTO sys_tenant (tenant_id, tenant_name, managed_by) VALUES (?, ?, ?)",
+                    tenantId, tenantName.strip(), actor.id);
+            access.initialize(tenantId);
+        } catch (DuplicateKeyException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "租户代码已占用");
+        }
+        return new Tenant(tenantId, tenantName.strip(), 0, 0, false, true);
     }
 }

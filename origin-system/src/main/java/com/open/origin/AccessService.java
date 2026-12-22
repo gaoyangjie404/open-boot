@@ -21,7 +21,7 @@ public class AccessService {
     }
 
     public record Menu(String code, String name, String groupName, String remark, boolean write) {}
-    public record Profile(boolean admin, String role, String department, String job, List<Menu> menus) {}
+    public record Profile(boolean admin, String role, String department, String job, boolean tenantManager, List<Menu> menus) {}
 
     static boolean admin(Account actor) { return "ADMIN".equals(actor.roleCode); }
 
@@ -36,7 +36,7 @@ public class AccessService {
                 ORDER BY m.sort_order,m.code
                 """, (rs, i) -> new Menu(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                 admin(actor) || rs.getBoolean(5)), actor.roleCode, actor.tenantId, admin(actor));
-        return new Profile(admin(actor), actor.roleCode, actor.departmentCode, actor.jobCode, menus);
+        return new Profile(admin(actor), actor.roleCode, actor.departmentCode, actor.jobCode, actor.tenantManager, menus);
     }
 
     public Account require(String menu, boolean write) {

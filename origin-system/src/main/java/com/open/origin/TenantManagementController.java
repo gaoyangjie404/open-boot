@@ -1,9 +1,6 @@
 package com.open.origin;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/system/tenants")
@@ -19,5 +16,11 @@ public class TenantManagementController {
     public TenantManagementService.Page page(@RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size) {
         return service.page(keyword, page, size);
+    }
+
+    @PostMapping
+    @Audited("新增租户")
+    public TenantManagementService.Tenant create(@RequestBody TenantManagementService.CreateInput input) {
+        return service.create(input.tenantId(), input.tenantName());
     }
 }
