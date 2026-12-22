@@ -17,9 +17,8 @@
     <module>origin-common</module>
     <module>origin-auth</module>
     <module>origin-system</module>
+    <module>origin-ai</module>
     <module>origin-server</module>
-    <module>origin-auth-service</module>
-    <module>origin-system-service</module>
     <module>origin-gateway</module>
   </modules>
   <dependencyManagement>
@@ -31,6 +30,13 @@
       <type>pom</type>
       <scope>import</scope>
     </dependency>
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-bom</artifactId>
+        <version>1.1.8</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 </project>

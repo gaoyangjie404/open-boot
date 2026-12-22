@@ -10,8 +10,8 @@ services:
     ports: ["127.0.0.1:23386:3306"]
     volumes: ["db:/var/lib/mysql"]
   redis:
-    image: redis:7.4-alpine
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?required}"]
+    image: redis/redis-stack:7.4.0-v2
+    command: ["redis-stack-server", "--requirepass", "${REDIS_PASSWORD:?required}"]
     ports: ["127.0.0.1:16379:6379"]
   rabbitmq:
     profiles: ["mq"]

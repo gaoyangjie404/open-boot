@@ -1,0 +1,19 @@
+spring:
+  ai:
+    vectorstore:
+      redis:
+        enabled: false
+    openai:
+      api-key: test-key
+      base-url: https://api.openai.com
+      chat:
+        model: gpt-4o-mini
+      embedding:
+        model: text-embedding-3-small
+origin:
+  ai:
+    handoff:
+      similarity-threshold: 0.3
+    embedding:
+      base-url: ""
+      api-key: ""

@@ -13,7 +13,7 @@ import java.util.Set;
 public class AccessService {
     private final AccountMapper accounts;
     private final JdbcTemplate jdbc;
-    static final Set<String> DELEGATED = Set.of("departments", "jobs", "logins", "operations");
+    static final Set<String> DELEGATED = Set.of("departments", "jobs", "logins", "operations", "ai-chat");
 
     public AccessService(AccountMapper accounts, JdbcTemplate jdbc) {
         this.accounts = accounts;
@@ -40,21 +40,22 @@ public class AccessService {
     }
 
     public Account require(String menu, boolean write) {
-        var actor = accounts.requireActor();
-        if (admin(actor)) {
-            if (jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE tenant_id=? AND code=? AND enabled=FALSE",
-                    Integer.class, actor.tenantId, menu) > 0)
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "该菜单已停用");
-            return actor;
-        }
-        if ((!write || DELEGATED.contains(menu)) && jdbc.queryForObject("""
+        Account actor = accounts.requireActor();
+        if (!can(menu, write)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前角色无此权限");
+        return actor;
+    }
+
+    public boolean can(String menu, boolean write) {
+        Account actor = accounts.requireActor();
+        if (admin(actor)) return jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE tenant_id=? AND code=? AND enabled=FALSE",
+                Integer.class, actor.tenantId, menu) == 0;
+        return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_role_menu g
                 JOIN sys_role r ON r.tenant_id=g.tenant_id AND r.code=g.role_code
                 JOIN sys_menu m ON m.tenant_id=g.tenant_id AND m.code=g.menu_code
                 WHERE g.tenant_id=? AND r.code=? AND m.code=? AND r.enabled=TRUE AND m.enabled=TRUE
                 AND (g.can_write=TRUE OR ?=FALSE)
-                """, Integer.class, actor.tenantId, actor.roleCode, menu, write) > 0) return actor;
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前角色无此权限");
+                """, Integer.class, actor.tenantId, actor.roleCode, menu, write) > 0;
     }
 
     public void limitUsers(QueryWrapper<Account> query, Account actor) {

@@ -1,0 +1,8 @@
+server:
+  port: 18083
+  address: ${BIND_ADDRESS:127.0.0.1}
+spring:
+  application:
+    name: origin-ai-service
+  config:
+    import: classpath:origin-data.yml

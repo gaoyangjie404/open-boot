@@ -8,6 +8,27 @@ spring:
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:16379}
       password: ${REDIS_PASSWORD}
+      client-type: jedis
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:sk-placeholder-local-dev}
+      base-url: ${OPENAI_BASE_URL:https://jarvisai.to/v1}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      redis:
+        initialize-schema: true
+        index-name: origin-ai-index
+        prefix: "origin-ai:"
+origin:
+  ai:
+    handoff:
+      similarity-threshold: ${AI_HANDOFF_SIMILARITY_THRESHOLD:0.3}
+    embedding:
+      base-url: ${OPENAI_EMBEDDING_BASE_URL:}
+      api-key: ${OPENAI_EMBEDDING_API_KEY:}
 sa-token:
   token-name: origin-token
   timeout: 7200

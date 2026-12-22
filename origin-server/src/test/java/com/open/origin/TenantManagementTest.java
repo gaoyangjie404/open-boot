@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {
+@SpringBootTest(classes = OriginApplication.class, properties = {
     "spring.datasource.url=jdbc:h2:mem:tenants;MODE=MySQL;DB_CLOSE_DELAY=-1",
     "spring.datasource.password=test", "spring.data.redis.password=test",
     "ORIGIN_ADMIN_PASSWORD=tenant-test-secret"

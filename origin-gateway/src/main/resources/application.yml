@@ -15,3 +15,9 @@ spring:
             - id: system
               uri: ${SYSTEM_URI:http://127.0.0.1:18082}
               predicates: [Path=/api/system/**]
+            - id: ai
+              uri: ${AI_URI:http://127.0.0.1:18083}
+              predicates: [Path=/api/ai/**]
+            - id: ai-websocket
+              uri: ${AI_WS_URI:ws://127.0.0.1:18083}
+              predicates: [Path=/ws/ai/**]

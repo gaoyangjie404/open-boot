@@ -9,7 +9,7 @@ import org.springframework.dao.DuplicateKeyException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties = {
+@SpringBootTest(classes = OriginApplication.class, properties = {
     "spring.datasource.url=jdbc:h2:mem:origin;MODE=MySQL;DB_CLOSE_DELAY=-1",
     "spring.datasource.password=test", "spring.data.redis.password=test",
     "ORIGIN_ADMIN_PASSWORD=local-test-secret"

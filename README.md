@@ -6,8 +6,9 @@
 | --- | --- | --- |
 | open-vue | http://127.0.0.1:5173 | Vue 3 登录、用户管理和日志审计 |
 | origin-server | 18080 | 单体入口 |
-| origin-auth-service | 18081 | 登录、退出、数据库迁移 |
-| origin-system-service | 18082 | 用户管理、租户绑定、审计检索和 CSV 导出 |
+| origin-auth | 18081 | 登录、退出、数据库迁移，独立服务入口 |
+| origin-system | 18082 | 用户管理、租户绑定、审计检索和 CSV 导出，独立服务入口 |
+| origin-ai | 18083 | AI 客服、知识库、RAG，独立服务入口 |
 | origin-gateway | 18090 | 微服务 API 入口 |
 | Docker Compose | MySQL 23386 / Redis 16379 | 仅绑定回环地址 |
 
@@ -39,11 +40,12 @@ npm.cmd run dev -- --host 127.0.0.1
 
 ## 微服务模式
 
-沿用上面的构建结果和数据库。分别在三个终端中设置相同的 JAVA_HOME、Path 并执行 `. .\init-local.ps1`，再各执行一条启动命令，优先启动认证服务。
+沿用上面的构建结果和数据库。分别在四个终端中设置相同的 JAVA_HOME、Path 并执行 `. .\init-local.ps1`，再各执行一条启动命令，优先启动认证服务。AI 服务没有配置模型密钥时仍可启动，但实际聊天和向量索引需要 `OPENAI_API_KEY` 及支持向量搜索的 Redis Stack。
 
 ```powershell
-java -jar origin-auth-service/target/origin-auth-service-1.0.0-SNAPSHOT.jar
-java -jar origin-system-service/target/origin-system-service-1.0.0-SNAPSHOT.jar
+java -jar origin-auth/target/origin-auth-1.0.0-SNAPSHOT-exec.jar
+java -jar origin-system/target/origin-system-1.0.0-SNAPSHOT-exec.jar
+java -jar origin-ai/target/origin-ai-1.0.0-SNAPSHOT-exec.jar
 java -jar origin-gateway/target/origin-gateway-1.0.0-SNAPSHOT.jar
 ```
 
@@ -53,7 +55,7 @@ java -jar origin-gateway/target/origin-gateway-1.0.0-SNAPSHOT.jar
 
 打开 [用户管理](http://127.0.0.1:5173/#/users)。[Flyway V3](origin-auth/src/main/resources/db/migration/V3__user_management.sql) 先将已有租户代码写入 sys_tenant，再扩展 sys_user。升级时先备份身份库，优先启动认证服务或单体完成迁移，然后升级系统服务和前端。MySQL 的 DDL 不保证整体回滚，回退前应核对迁移后的新增数据。
 
-- 普通 ADMIN 只可维护当前租户。初始 default/admin 带 tenant_manager 标记，可在新增用户时勾选“同时创建租户并开通首位管理员”。新租户与首位 ADMIN 同事务创建，managed_by 只授权创建者管理该租户的用户。升级前其他租户不会自动授权给初始管理员。创建新 ADMIN 不会赋予开户权限。
+- 普通 ADMIN 只可维护当前租户。初始 default/admin 带 tenant_manager 标记，可在新增用户时勾选"同时创建租户并开通首位管理员"。新租户与首位 ADMIN 同事务创建，managed_by 只授权创建者管理该租户的用户。升级前其他租户不会自动授权给初始管理员。创建新 ADMIN 不会赋予开户权限。
 - 每个账号绑定一个租户，租户内用户名唯一。在编辑中改变绑定租户属于转移，用户 ID 和密码保留，原租户下无法再登录。确认目标角色后保存。原审计记录不迁移。看板和审计仍以登录租户为准。
 - 受保护账号包括当前登录账号及初始管理员。每个租户至少保留一个启用的管理员。修改资料、重置密码、停用、转移或删除会注销目标账号的旧会话。删除为逻辑删除，清除昵称、替换登录名与密码散列并释放用户名，不能从界面恢复。
 - 密码至少 12 个字符且 UTF-8 不超过 72 字节。新增及改名允许 2 至 50 个中文、英文字母、数字、点、下划线和短横线。角色使用本租户配置。新建账号默认选中 MEMBER，初始权限只有当前会话。
@@ -75,7 +77,7 @@ java -jar origin-gateway/target/origin-gateway-1.0.0-SNAPSHOT.jar
 
 ## 租户列表
 
-打开 [租户列表](http://127.0.0.1:5173/#/tenants) 可按租户代码或名称搜索并分页查看成员数、启用人数。服务端根据会话身份限制结果：普通账号只看到当前租户，拥有租户管理标记的初始管理员还可看到自己创建的租户。点击“查看用户”会进入用户管理并选中该租户，后端仍会重新校验租户范围。
+打开 [租户列表](http://127.0.0.1:5173/#/tenants) 可按租户代码或名称搜索并分页查看成员数、启用人数。服务端根据会话身份限制结果：普通账号只看到当前租户，拥有租户管理标记的初始管理员还可看到自己创建的租户。点击"查看用户"会进入用户管理并选中该租户，后端仍会重新校验租户范围。
 
 | 请求 | 参数及结果 |
 | --- | --- |
@@ -85,7 +87,7 @@ java -jar origin-gateway/target/origin-gateway-1.0.0-SNAPSHOT.jar
 
 ## 服务监控与缓存监控
 
-在“系统监控”中打开服务监控可查看当前进程名称、运行时长、JVM 堆内存、线程数，以及 MySQL 和 Redis 的连通状态与探测耗时。缓存监控读取当前 Redis 实例的版本、数据库键总数、内存、客户端、命令吞吐和累计命中率。两个页面都提供手动刷新。
+在"系统监控"中打开服务监控可查看当前进程名称、运行时长、JVM 堆内存、线程数，以及 MySQL 和 Redis 的连通状态与探测耗时。缓存监控读取当前 Redis 实例的版本、数据库键总数、内存、客户端、命令吞吐和累计命中率。两个页面都提供手动刷新。
 
 | 请求 | 权限与结果 |
 | --- | --- |
@@ -133,13 +135,18 @@ category 取 logins 或 operations。请求头 origin-token 必填。未登录�
 
 在 Spring MVC 控制器方法上标记 `@Audited("操作名称")`，业务自身仍需执行鉴权、租户校验与数据权限检查。参考 [UserController](origin-system/src/main/java/com/open/origin/UserController.java)。[AuditTrail](origin-common/src/main/java/com/open/origin/AuditTrail.java) 在请求前读会话身份，结束时同步写一条记录，响应头 X-Request-Id 用于关联事件。没有注解的接口、后台任务和网关直接拒绝的请求不在该采集范围。
 
-- 登录失败时仅归属数据库可识别的租户，未匹配用户名显示为“未匹配账号”。失败记录中的账号是尝试登录的目标。无法归属租户的事件保留空 tenant_id，各租户均查不到。退出登录属于操作日志。
+- 登录失败时仅归属数据库可识别的租户，未匹配用户名显示为"未匹配账号"。失败记录中的账号是尝试登录的目标。无法归属租户的事件保留空 tenant_id，各租户均查不到。退出登录属于操作日志。
 - 连接 IP 来自服务端直接连接，对代理部署可能仅代表网关。浏览器和系统为 User-Agent 推断。仅写入白名单字段，不记录请求体、查询串、响应内容、凭据或原始客户端头。
 - 写入失败时记录请求 ID 和状态并保留原业务结果，可能漏记。当前没有自动清理、归档、防篡改副本或持久重试。部署前需确定保留周期，配置数据库权限、容量告警并核对备份策略。
 
 ## 可选组件与验证边界
 
+- AI 对话通过 OpenAI Responses API 发起流式请求，后端将文本增量作为 `text/event-stream` 转发给浏览器；服务端需支持 `POST {OPENAI_BASE_URL}/responses` 和 `stream: true`。知识检索使用 Redis Stack 向量索引，向量由 embedding 模型生成。
+- **独立 Embedding 配置**：聊天和向量索引可共用同一 OpenAI 兼容服务，也可分开。当聊天服务不支持 embedding（如仅支持 CLI 工具的代理），必须同时设置 `OPENAI_EMBEDDING_BASE_URL`、`OPENAI_EMBEDDING_API_KEY` 和对应的 `OPENAI_EMBEDDING_MODEL`，指向支持 `/embeddings` 的服务。未设置独立配置时，才会使用聊天服务作为 embedding 服务；只设置独立地址或密钥会在启动时明确报错，避免将聊天密钥发送给其他主机。[AiVectorStoreConfiguration](origin-ai/src/main/java/com/open/origin/AiVectorStoreConfiguration.java) 创建专用 `EmbeddingModel`。
+- **索引失败可见**：知识新增、更新和重新索引时，如果向量索引建立失败，接口返回 500 并提示"知识已保存，但向量索引建立失败"。不再静默吞掉错误。日志记录具体异常。
+- AI 知识库可导入 UTF-8 TXT/Markdown 文件（单条内容不超过 10000 字符）。提问、AI 回复和人工聊天消息写入 `ai_conversation`、`ai_conversation_message`；向量相关度低于 `AI_HANDOFF_SIMILARITY_THRESHOLD`（默认 0.3）时自动排队，也可手动转接。客服从"人工客服"页面领取会话，通过 `/ws/ai/support` 实时收发；WebSocket 使用一次性 60 秒连接票据。网关模式的 WebSocket 目标可通过 `AI_WS_URI` 配置。
+- 纯问候、感谢等固定闲聊（如“你好”“谢谢”“hello”）跳过向量检索，直接调用聊天模型；带业务内容的问题仍先检索知识库。识别采用完整短语匹配，避免“你好，帮我查退款”一类问题被误判为闲聊。
 - 通过 `docker compose --profile mq up -d rabbitmq` 启动 RabbitMQ，管理界面端口 15674，AMQP 端口 15673。当前仅提供容器配置，尚无业务消息生产者或消费者。
-- Maven 的 nacos profile 为三个微服务入口加入服务发现及负载均衡依赖。另需可访问的 Nacos、连接地址、凭据和网络配置。使用发现路由时设置 AUTH_URI 为 lb://origin-auth-service，SYSTEM_URI 为 lb://origin-system-service。未验证注册中心联调。
+- Maven 的 nacos profile 为 origin-auth、origin-system、origin-ai 三个独立服务入口加入服务发现及负载均衡依赖。另需可访问的 Nacos、连接地址、凭据和网络配置。使用发现路由时设置 AUTH_URI 为 lb://origin-auth-service，SYSTEM_URI 为 lb://origin-system-service，AI_URI 为 lb://origin-ai-service。未验证注册中心联调。
 - Maven 测试使用 H2、模拟登录身份和并发插入冲突。真实 MySQL、Redis 和网关通过 smoke.ps1 验证，该脚本会新增本地审计记录。生产上线前需补充安全配置和权限管理，详见设计文档。
 - 前台运行的应用使用 Ctrl+C 停止。使用 `docker compose --profile mq stop` 停止中间件并保留数据。重新打包前先停止正在运行的 JAR。

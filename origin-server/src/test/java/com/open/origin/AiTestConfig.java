@@ -1,0 +1,42 @@
+package com.open.origin;
+
+import org.mockito.Mockito;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+
+import static org.mockito.Answers.RETURNS_SELF;
+
+@Configuration
+public class AiTestConfig {
+
+    @Bean
+    @Primary
+    public VectorStore mockVectorStore() {
+        return Mockito.mock(VectorStore.class);
+    }
+
+    @Bean
+    @Primary
+    public EmbeddingModel mockEmbeddingModel() {
+        return Mockito.mock(EmbeddingModel.class);
+    }
+
+    @Bean
+    @Primary
+    public ChatClient.Builder mockChatClientBuilder() {
+        return Mockito.mock(ChatClient.Builder.class, RETURNS_SELF);
+    }
+
+    @Bean
+    @Primary
+    public ChatClient mockChatClient() {
+        ChatClient.Builder builder = mockChatClientBuilder();
+        ChatClient chatClient = Mockito.mock(ChatClient.class);
+        Mockito.when(builder.build()).thenReturn(chatClient);
+        return chatClient;
+    }
+}

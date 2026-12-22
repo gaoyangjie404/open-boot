@@ -21,6 +21,8 @@ public class ApiErrors {
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> denied(ResponseStatusException ex) {
-        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", ex.getReason()));
+        return ResponseEntity.status(ex.getStatusCode())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("message", ex.getReason()));
     }
 }
