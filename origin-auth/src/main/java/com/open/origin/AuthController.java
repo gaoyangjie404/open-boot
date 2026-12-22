@@ -30,7 +30,10 @@ public class AuthController {
     @Bean
     ApplicationRunner bootstrap(@Value("${ORIGIN_ADMIN_PASSWORD:}") String password) {
         return args -> {
+            // Bootstrap is first-run only: any account ever created in the default tenant
+            // (including a deleted one) disables it, so a stale env var cannot resurrect admin.
             if (password.isBlank() || accounts.find("default", "admin") != null) return;
+            if (accounts.selectCount(new QueryWrapper<Account>().eq("tenant_id", "default")) > 0) return;
             if (password.length() < 12) throw new IllegalArgumentException("初始密码至少 12 位");
             Account admin = new Account();
             admin.tenantId = "default";
@@ -41,7 +44,8 @@ public class AuthController {
             try {
                 accounts.insert(admin);
             } catch (DuplicateKeyException race) {
-                if (accounts.find("default", "admin") == null) throw race;
+                if (accounts.find("default", "admin") == null
+                        && accounts.selectCount(new QueryWrapper<Account>().eq("tenant_id", "default")) == 0) throw race;
             }
         };
     }
@@ -51,10 +55,11 @@ public class AuthController {
 
     @PostMapping("/login")
     @Audited(value = "账号登录", login = true)
-    @Transactional
     public Map<String, String> login(@Valid @RequestBody Login login, HttpServletRequest request) {
         Account account = accounts.selectOne(new QueryWrapper<Account>().eq("tenant_id", login.tenant())
-                .eq("username", login.username()).eq("deleted", false).last("FOR UPDATE"));
+                .eq("username", login.username()).eq("deleted", false));
+        // Read-only on purpose: no row lock is held while the password hash and the Redis session are processed.
+        // A concurrent disable is still enforced because every request re-checks the account state.
         AuditTrail.loginAttempt(request, account, account == null ? accounts.knownTenant(login.tenant()) : account.tenantId);
         if (login.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 ||
                 !encoder.matches(login.password(), account == null ? dummy : account.passwordHash)

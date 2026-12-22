@@ -110,13 +110,15 @@ public class DashboardService {
 
     private List<Notice> recentNotices(Account actor) {
         return jdbc.query("""
-                SELECT id,title,notice_type,severity,published_at
-                FROM sys_notice WHERE tenant_id=? AND status='PUBLISHED'
-                ORDER BY published_at DESC, id DESC LIMIT 5
+                SELECT n.id,n.title,n.notice_type,n.severity,n.published_at
+                FROM sys_notice n JOIN sys_notice_recipient r
+                  ON r.tenant_id=n.tenant_id AND r.notice_id=n.id
+                WHERE n.tenant_id=? AND n.status='PUBLISHED' AND r.user_id=?
+                ORDER BY n.published_at DESC, n.id DESC LIMIT 5
                 """, (rs, i) -> new Notice(Long.toString(rs.getLong(1)), rs.getString(2),
                         rs.getString(3), rs.getString(4),
                         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
                                 .withZone(ZoneId.systemDefault())
-                                .format(rs.getTimestamp(5).toInstant())), actor.tenantId);
+                                .format(rs.getTimestamp(5).toInstant())), actor.tenantId, actor.id);
     }
 }

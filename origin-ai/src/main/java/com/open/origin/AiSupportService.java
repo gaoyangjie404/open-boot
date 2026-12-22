@@ -31,7 +31,11 @@ public class AiSupportService {
     @Transactional
     public String beginQuestion(String requestedId, String question) {
         Actor a = actor();
-        String id = requestedId == null || requestedId.isBlank() ? a.tenant() + "-" + UUID.randomUUID() : requestedId;
+        // ids stay within the VARCHAR(64) column for every allowed tenant code length.
+        String id = requestedId == null || requestedId.isBlank()
+                ? a.tenant() + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20) : requestedId;
+        if (!id.matches("[A-Za-z0-9_-]{1,64}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "会话编号格式无效");
+        if (!id.startsWith(a.tenant() + "-")) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权访问此会话");
         var rows = jdbc.queryForList("SELECT customer_id,status FROM ai_conversation WHERE id=? AND tenant_id=?", id, a.tenant());
         if (rows.isEmpty()) jdbc.update("INSERT INTO ai_conversation(id,tenant_id,customer_id,status) VALUES(?,?,?,'AI')", id, a.tenant(), a.id());
         else {
@@ -65,9 +69,17 @@ public class AiSupportService {
 
     private boolean canServe(Actor a) {
         if ("ADMIN".equals(a.role())) return true;
-        Integer allowed = jdbc.queryForObject("SELECT COUNT(*) FROM sys_role_menu WHERE tenant_id=? AND role_code=? AND menu_code='ai-chat' AND can_write=TRUE", Integer.class, a.tenant(), a.role());
+        Integer allowed = jdbc.queryForObject(SERVE_GRANT, Integer.class, a.tenant(), a.role());
         return allowed != null && allowed > 0;
     }
+
+    // A disabled role or a disabled menu withdraws the serving permission immediately.
+    private static final String SERVE_GRANT = """
+            SELECT COUNT(*) FROM sys_role_menu g
+            JOIN sys_role r ON r.tenant_id=g.tenant_id AND r.code=g.role_code
+            JOIN sys_menu m ON m.tenant_id=g.tenant_id AND m.code=g.menu_code
+            WHERE g.tenant_id=? AND r.code=? AND m.code='ai-chat' AND r.enabled=TRUE AND m.enabled=TRUE AND g.can_write=TRUE
+            """;
 
     private Map<String, Object> requireConversation(Actor a, String id) {
         var rows = jdbc.queryForList("SELECT id,tenant_id,customer_id,status,agent_id FROM ai_conversation WHERE id=? AND tenant_id=?", id, a.tenant());
@@ -158,7 +170,7 @@ public class AiSupportService {
         String role = jdbc.queryForObject("SELECT role_code FROM sys_user WHERE id=? AND tenant_id=? AND enabled=TRUE AND deleted=FALSE", String.class, id, tenant);
         if (role == null) return false;
         if ("ADMIN".equals(role)) return true;
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM sys_role_menu WHERE tenant_id=? AND role_code=? AND menu_code='ai-chat' AND can_write=TRUE", Integer.class, tenant, role);
+        Integer count = jdbc.queryForObject(SERVE_GRANT, Integer.class, tenant, role);
         return count != null && count > 0;
     }
 

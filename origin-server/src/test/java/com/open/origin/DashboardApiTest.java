@@ -43,6 +43,8 @@ class DashboardApiTest {
         long startOfDay = java.time.Instant.now().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
         jdbc.update("INSERT INTO sys_notice(tenant_id,title,content,notice_type,severity,status,creator_id) "
                 + "VALUES ('default','升级公告','本周维护','NOTICE','NORMAL','PUBLISHED',1)");
+        jdbc.update("INSERT INTO sys_notice_recipient(tenant_id,notice_id,user_id) "
+                + "SELECT 'default',id," + accounts.find("default", "admin").id + " FROM sys_notice WHERE tenant_id='default'");
         jdbc.update("INSERT INTO sys_audit_event(tenant_id,category,action_name,http_method,route,http_status,"
                 + "peer_ip,browser_name,os_name,duration_ms,occurred_ms,request_id) "
                 + "VALUES ('default','logins','登录','POST','/api/auth/login',200,'127.0.0.1','Chrome','Windows',12,"
@@ -76,13 +78,18 @@ class DashboardApiTest {
         member.roleCode = "MEMBER";
         accounts.insert(member);
 
+        jdbc.update("INSERT INTO sys_notice(tenant_id,title,content,notice_type,severity,status,creator_id) "
+                + "VALUES ('default','仅管理员可见','定向通知','NOTICE','NORMAL','PUBLISHED',1)");
+        jdbc.update("INSERT INTO sys_notice_recipient(tenant_id,notice_id,user_id) "
+                + "SELECT 'default',id," + accounts.find("default", "admin").id + " FROM sys_notice WHERE tenant_id='default' AND title='仅管理员可见'");
+
         try (var session = mockStatic(StpUtil.class)) {
             session.when(StpUtil::getLoginIdAsLong).thenReturn(member.id);
             mvc.perform(get("/api/system/dashboard")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.users", nullValue()))
                     .andExpect(jsonPath("$.services", nullValue()))
                     .andExpect(jsonPath("$.cache", nullValue()))
-                    .andExpect(jsonPath("$.recentNotices").isArray());
+                    .andExpect(jsonPath("$.recentNotices.length()").value(0));
         }
     }
 }

@@ -45,6 +45,15 @@ public class AuditTrail implements HandlerInterceptor, WebMvcConfigurer {
         if (!(handler instanceof HandlerMethod method)) return true;
         Audited audit = method.getMethodAnnotation(Audited.class);
         if (audit == null) return true;
+        // Anonymous traffic is not recorded for operation audits: anyone could grow the audit
+        // table without credentials, and such rows are invisible to every tenant's audit view.
+        if (!audit.login()) {
+            try {
+                if (StpUtil.getLoginIdDefaultNull() == null) return true;
+            } catch (RuntimeException ignored) {
+                return true;
+            }
+        }
         Event event = new Event(audit);
         request.setAttribute(ATTR, event);
         response.setHeader("X-Request-Id", event.id);
