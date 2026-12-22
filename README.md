@@ -141,12 +141,19 @@ category 取 logins 或 operations。请求头 origin-token 必填。未登录�
 
 ## 可选组件与验证边界
 
-- AI 对话通过 OpenAI Responses API 发起流式请求，后端将文本增量作为 `text/event-stream` 转发给浏览器；服务端需支持 `POST {OPENAI_BASE_URL}/responses` 和 `stream: true`。知识检索使用 Redis Stack 向量索引，向量由 embedding 模型生成。
+- AI 对话通过 OpenAI Responses API 发起流式请求，后端将文本增量作为 `text/event-stream` 转发给浏览器。`OPENAI_BASE_URL` 默认 `https://api.openai.com`；只提供主机时补 `/v1`，显式 `/v1` 或自定义 API 前缀保持不变，再拼接 `/responses`。服务端需支持 `stream: true`。知识检索使用 Redis Stack 向量索引，向量由 embedding 模型生成。
 - **独立 Embedding 配置**：聊天和向量索引可共用同一 OpenAI 兼容服务，也可分开。当聊天服务不支持 embedding（如仅支持 CLI 工具的代理），必须同时设置 `OPENAI_EMBEDDING_BASE_URL`、`OPENAI_EMBEDDING_API_KEY` 和对应的 `OPENAI_EMBEDDING_MODEL`，指向支持 `/embeddings` 的服务。未设置独立配置时，才会使用聊天服务作为 embedding 服务；只设置独立地址或密钥会在启动时明确报错，避免将聊天密钥发送给其他主机。[AiVectorStoreConfiguration](origin-ai/src/main/java/com/open/origin/AiVectorStoreConfiguration.java) 创建专用 `EmbeddingModel`。
-- **索引失败可见**：知识新增、更新和重新索引时，如果向量索引建立失败，接口返回 500 并提示"知识已保存，但向量索引建立失败"。不再静默吞掉错误。日志记录具体异常。
+- **Embedding 路径**：共享与独立 embedding 配置使用同一地址规则，API 前缀后只拼接一次 `/embeddings`，兼容主机地址、`/v1` 地址及完整 embedding 端点。独立地址和密钥必须成对提供。
+- **索引一致性**：新增和重新索引失败返回 500，条目保留，可稍后重试。更新先按版本写入数据库，再调用向量服务；失败时只补偿本次版本，不覆盖并发的新修改，并尽力恢复原内容的向量。数据库或向量补偿仍可能失败，因此客户端需刷新确认状态并手动重新索引。检索会核对数据库中的正文、标题、启用/删除状态及向量版本，过期向量不会进入回答。重新索引先按租户和条目删除旧向量，同版本使用固定文档 ID，避免重复累积。
 - AI 知识库可导入 UTF-8 TXT/Markdown 文件（单条内容不超过 10000 字符）。提问、AI 回复和人工聊天消息写入 `ai_conversation`、`ai_conversation_message`；向量相关度低于 `AI_HANDOFF_SIMILARITY_THRESHOLD`（默认 0.3）时自动排队，也可手动转接。客服从"人工客服"页面领取会话，通过 `/ws/ai/support` 实时收发；WebSocket 使用一次性 60 秒连接票据。网关模式的 WebSocket 目标可通过 `AI_WS_URI` 配置。
 - 纯问候、感谢等固定闲聊（如“你好”“谢谢”“hello”）跳过向量检索，直接调用聊天模型；带业务内容的问题仍先检索知识库。识别采用完整短语匹配，避免“你好，帮我查退款”一类问题被误判为闲聊。
 - 通过 `docker compose --profile mq up -d rabbitmq` 启动 RabbitMQ，管理界面端口 15674，AMQP 端口 15673。当前仅提供容器配置，尚无业务消息生产者或消费者。
 - Maven 的 nacos profile 为 origin-auth、origin-system、origin-ai 三个独立服务入口加入服务发现及负载均衡依赖。另需可访问的 Nacos、连接地址、凭据和网络配置。使用发现路由时设置 AUTH_URI 为 lb://origin-auth-service，SYSTEM_URI 为 lb://origin-system-service，AI_URI 为 lb://origin-ai-service。未验证注册中心联调。
 - Maven 测试使用 H2、模拟登录身份和并发插入冲突。真实 MySQL、Redis 和网关通过 smoke.ps1 验证，该脚本会新增本地审计记录。生产上线前需补充安全配置和权限管理，详见设计文档。
 - 前台运行的应用使用 Ctrl+C 停止。使用 `docker compose --profile mq stop` 停止中间件并保留数据。重新打包前先停止正在运行的 JAR。
+
+### 审查修复回归
+
+- 登录先在锁外校验密码，再由 `LoginSessionService` 在短事务中锁定账号、复查版本和凭据并签发令牌；与用户管理的改密、迁移及会话注销共享账号行锁。
+- Maven 测试覆盖登录与账号修改并发、知识库补偿及并发版本保护、旧向量过滤、重新索引、400/406/415 JSON 错误，以及通过本地 HTTP 模拟 embedding 服务检查实际请求路径。测试不调用真实模型服务。
+- `open-vue` 执行 `npm test` 验证部分回答后失败、网络中断、首段前失败与成功流式输出，再执行 `npm run build`。这些检查不替代浏览器视觉及真实服务回归。

@@ -12,7 +12,7 @@ spring:
   ai:
     openai:
       api-key: ${OPENAI_API_KEY:sk-placeholder-local-dev}
-      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
       chat:
         model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
       embedding:

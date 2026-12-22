@@ -24,7 +24,7 @@ class IdentityTest {
         var mapper = mock(AccountMapper.class);
         when(mapper.find("default", "admin")).thenReturn(null, new Account());
         when(mapper.insert(any(Account.class))).thenThrow(new DuplicateKeyException("race"));
-        assertDoesNotThrow(() -> new AuthController(mapper).bootstrap("local-test-secret").run(null));
+        assertDoesNotThrow(() -> new AuthController(mapper, mock(LoginSessionService.class)).bootstrap("local-test-secret").run(null));
         verify(mapper).insert(any(Account.class));
     }
 

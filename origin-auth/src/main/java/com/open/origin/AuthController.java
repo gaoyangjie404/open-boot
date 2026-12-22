@@ -11,7 +11,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.transaction.annotation.Transactional;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
@@ -20,11 +19,13 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AccountMapper accounts;
+    private final LoginSessionService sessions;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final String dummy = encoder.encode("invalid");
 
-    public AuthController(AccountMapper accounts) {
+    public AuthController(AccountMapper accounts, LoginSessionService sessions) {
         this.accounts = accounts;
+        this.sessions = sessions;
     }
 
     @Bean
@@ -58,15 +59,13 @@ public class AuthController {
     public Map<String, String> login(@Valid @RequestBody Login login, HttpServletRequest request) {
         Account account = accounts.selectOne(new QueryWrapper<Account>().eq("tenant_id", login.tenant())
                 .eq("username", login.username()).eq("deleted", false));
-        // Read-only on purpose: no row lock is held while the password hash and the Redis session are processed.
-        // A concurrent disable is still enforced because every request re-checks the account state.
+        // Expensive password verification runs without holding a database lock.
         AuditTrail.loginAttempt(request, account, account == null ? accounts.knownTenant(login.tenant()) : account.tenantId);
         if (login.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 ||
                 !encoder.matches(login.password(), account == null ? dummy : account.passwordHash)
                 || account == null || !account.enabled)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "租户、用户名或密码错误");
-        StpUtil.login(account.id);
-        return Map.of("token", StpUtil.getTokenValue(), "tenant", account.tenantId, "username", account.username);
+        return sessions.issue(account);
     }
 
     @PostMapping("/logout")

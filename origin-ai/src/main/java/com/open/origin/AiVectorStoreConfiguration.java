@@ -42,38 +42,30 @@ public class AiVectorStoreConfiguration {
     @org.springframework.beans.factory.annotation.Value("${origin.ai.embedding.api-key:}")
     private String embeddingApiKey;
 
+    @org.springframework.beans.factory.annotation.Value("${spring.ai.openai.base-url}")
+    private String sharedBaseUrl;
+
+    @org.springframework.beans.factory.annotation.Value("${spring.ai.openai.api-key}")
+    private String sharedApiKey;
+
     @org.springframework.beans.factory.annotation.Value("${spring.ai.openai.embedding.model:text-embedding-3-small}")
     private String embeddingModel;
-
-    private static String normalizeBaseUrl(String url) {
-        if (url == null || url.isBlank()) return url;
-        String result = url.trim();
-        String lower = result.toLowerCase();
-        if (lower.endsWith("/embeddings")) result = result.substring(0, result.length() - 10);
-        if (lower.endsWith("/chat/completions")) result = result.substring(0, result.length() - 17);
-        if (lower.endsWith("/responses")) result = result.substring(0, result.length() - 10);
-        while (result.length() > 0 && result.charAt(result.length() - 1) == '/')
-            result = result.substring(0, result.length() - 1);
-        return result;
-    }
 
     @Bean
     @Primary
     @ConditionalOnProperty(name = "spring.ai.vectorstore.redis.enabled", havingValue = "true", matchIfMissing = true)
-    EmbeddingModel embeddingModel(EmbeddingModel autoConfigured) {
+    org.springframework.ai.openai.OpenAiEmbeddingModel embeddingModel() {
         boolean hasUrl = embeddingBaseUrl != null && !embeddingBaseUrl.isBlank();
         boolean hasKey = embeddingApiKey != null && !embeddingApiKey.isBlank();
-        if (!hasUrl && !hasKey) {
-            return autoConfigured;
-        }
-        if (!hasUrl || !hasKey) {
+        if (hasUrl != hasKey) {
             throw new IllegalStateException(
                     "Both OPENAI_EMBEDDING_BASE_URL and OPENAI_EMBEDDING_API_KEY must be configured together.");
         }
-        String baseUrl = normalizeBaseUrl(embeddingBaseUrl);
+        String baseUrl = AiEndpoints.apiBase(hasUrl ? embeddingBaseUrl : sharedBaseUrl);
         org.springframework.ai.openai.api.OpenAiApi api = org.springframework.ai.openai.api.OpenAiApi.builder()
                 .baseUrl(baseUrl)
-                .apiKey(embeddingApiKey)
+                .apiKey(hasKey ? embeddingApiKey : sharedApiKey)
+                .embeddingsPath("/embeddings")
                 .build();
         org.springframework.ai.openai.OpenAiEmbeddingOptions options = org.springframework.ai.openai.OpenAiEmbeddingOptions.builder()
                 .model(embeddingModel)

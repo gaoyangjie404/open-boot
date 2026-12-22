@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(classes = OriginApplication.class, properties = {
@@ -34,6 +35,21 @@ class AiAuthorizationTest {
                         .content("{\"message\":\"hi\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void requestShapeErrorsKeepTheirClientStatusAndJsonBody() throws Exception {
+        mvc.perform(multipart("/api/ai/knowledge/upload").param("other", "value"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.message").exists());
+        mvc.perform(post("/api/ai/chat").contentType(MediaType.APPLICATION_XML).content("<message>hi</message>"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.message").exists());
+        mvc.perform(post("/api/ai/chat").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_XML)
+                        .content("{\"message\":\"hi\"}"))
+                .andExpect(status().isNotAcceptable())
                 .andExpect(jsonPath("$.message").exists());
     }
 

@@ -10,7 +10,6 @@ import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -168,6 +167,7 @@ public class AiService {
         AiKnowledge k = target(tenant, id);
         String previousTitle = k.title, previousContent = k.content;
         boolean previouslyIndexed = k.enabled;
+        int previousRevision = k.revision;
         if (title != null) {
             if (title.isBlank() || title.length() > 200) throw bad("标题不能为空且不超过 200 字符");
             k.title = title.strip();
@@ -178,15 +178,31 @@ public class AiService {
         }
         if (enabled != null) k.enabled = enabled;
         k.revision++;
-        knowledge.updateById(k);
-        // The row is committed before any network call, so a failing embedding service
-        // leaves a consistent state: either the new text is indexed or the old text is restored.
-        removeFromIndex(k);
+        int changed = jdbc.update("UPDATE ai_knowledge SET title=?,content=?,enabled=?,revision=? WHERE tenant_id=? AND id=? AND revision=? AND deleted=FALSE",
+                k.title, k.content, k.enabled, k.revision, tenant, id, previousRevision);
+        if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "知识已变化，请刷新后重试");
+        // Each database write commits before network calls. Compensation only touches our revision.
         try {
+            removeFromIndex(k);
             indexKnowledge(k);
         } catch (RuntimeException e) {
-            if (previouslyIndexed) restoreIndex(k, previousTitle, previousContent);
-            throw e;
+            try {
+                int restored = jdbc.update("UPDATE ai_knowledge SET title=?,content=?,enabled=?,revision=revision+1 WHERE tenant_id=? AND id=? AND revision=? AND deleted=FALSE",
+                        previousTitle, previousContent, previouslyIndexed, tenant, id, k.revision);
+                if (restored == 1 && previouslyIndexed) {
+                    k.title = previousTitle;
+                    k.content = previousContent;
+                    k.enabled = true;
+                    k.revision++;
+                    restoreIndex(k);
+                }
+            } catch (RuntimeException compensationFailure) {
+                e.addSuppressed(compensationFailure);
+                LOG.log(System.Logger.Level.WARNING, "Knowledge compensation failed for id=" + id);
+            }
+            throw new ResponseStatusException(
+                    e instanceof ResponseStatusException status ? status.getStatusCode() : HttpStatus.INTERNAL_SERVER_ERROR,
+                    "知识更新失败，请刷新确认内容；如索引仍不可用，请检查嵌入服务配置后重新索引", e);
         }
         return view(k);
     }
@@ -208,6 +224,7 @@ public class AiService {
         String tenant = currentTenant(true);
         AiKnowledge k = target(tenant, id);
         if (!k.enabled) throw bad("已停用的知识不能重新索引");
+        removeFromIndex(k);
         indexKnowledge(k);
     }
 
@@ -296,7 +313,7 @@ public class AiService {
                         "input", userInput,
                         "stream", true);
                 HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create(openAiBaseUrl.replaceAll("/+$", "") + "/responses"))
+                        .uri(URI.create(AiEndpoints.responses(openAiBaseUrl)))
                         .timeout(Duration.ofSeconds(120))
                         .header("Authorization", "Bearer " + openAiApiKey)
                         .header("Content-Type", "application/json")
@@ -389,13 +406,22 @@ public class AiService {
                 catch (NumberFormatException ignored) { }
             }
             if (ids.isEmpty()) return List.of();
-            Set<Long> live = new java.util.HashSet<>(jdbc.queryForList("SELECT id FROM ai_knowledge WHERE tenant_id=? AND deleted=FALSE AND enabled=TRUE AND id IN ("
-                    + String.join(",", java.util.Collections.nCopies(ids.size(), "?")) + ")", Long.class,
-                    concat(tenant, ids)));
+            Map<Long, AiKnowledge> live = new HashMap<>();
+            for (AiKnowledge row : knowledge.selectList(new QueryWrapper<AiKnowledge>()
+                    .eq("tenant_id", tenant).eq("deleted", false).eq("enabled", true).in("id", ids)))
+                live.put(row.id, row);
             List<Document> docs = new ArrayList<>();
+            Set<Long> included = new java.util.HashSet<>();
             for (Document doc : results) {
                 try {
-                    if (live.contains(Long.valueOf(String.valueOf(doc.getMetadata().get("id"))))) docs.add(doc);
+                    Long id = Long.valueOf(String.valueOf(doc.getMetadata().get("id")));
+                    AiKnowledge row = live.get(id);
+                    Object revision = doc.getMetadata().get("revision");
+                    // Legacy vectors without a revision are accepted only when their text still matches.
+                    if (row != null && row.content.equals(doc.getText())
+                            && row.title.equals(doc.getMetadata().get("title"))
+                            && (revision == null || Integer.toString(row.revision).equals(revision.toString()))
+                            && included.add(id)) docs.add(doc);
                 } catch (NumberFormatException ignored) { }
             }
             return docs;
@@ -417,7 +443,8 @@ public class AiService {
         metadata.put("tenantId", k.tenantId);
         metadata.put("title", k.title);
         metadata.put("id", k.id.toString());
-        Document doc = new Document(k.content, metadata);
+        metadata.put("revision", k.revision);
+        Document doc = new Document(k.tenantId + ":" + k.id + ":" + k.revision, k.content, metadata);
         try {
             vectorStore.add(List.of(doc));
         } catch (Exception e) {
@@ -428,20 +455,13 @@ public class AiService {
     }
 
     /** Best-effort compensation after a failed update; the entry can always be re-indexed manually. */
-    private void restoreIndex(AiKnowledge k, String title, String content) {
+    private void restoreIndex(AiKnowledge k) {
         try {
-            vectorStore.add(List.of(new Document(content,
-                    Map.of("tenantId", k.tenantId, "title", title, "id", k.id.toString()))));
+            removeFromIndex(k);
+            indexKnowledge(k);
         } catch (RuntimeException e) {
             LOG.log(System.Logger.Level.WARNING, "Knowledge index restore failed for id=" + k.id);
         }
-    }
-
-    private static Object[] concat(String first, List<Long> rest) {
-        Object[] args = new Object[rest.size() + 1];
-        args[0] = first;
-        for (int i = 0; i < rest.size(); i++) args[i + 1] = rest.get(i);
-        return args;
     }
 
     /** Deletes every vector of the entry by its metadata instead of guessing through a similarity search. */
