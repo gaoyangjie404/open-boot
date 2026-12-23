@@ -20,12 +20,16 @@ import java.util.Map;
 public class AuthController {
     private final AccountMapper accounts;
     private final LoginSessionService sessions;
+    private final LoginGuard guard;
+    private final TenantState tenants;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final String dummy = encoder.encode("invalid");
 
-    public AuthController(AccountMapper accounts, LoginSessionService sessions) {
+    public AuthController(AccountMapper accounts, LoginSessionService sessions, LoginGuard guard, TenantState tenants) {
         this.accounts = accounts;
         this.sessions = sessions;
+        this.guard = guard;
+        this.tenants = tenants;
     }
 
     @Bean
@@ -57,14 +61,20 @@ public class AuthController {
     @PostMapping("/login")
     @Audited(value = "账号登录", login = true)
     public Map<String, String> login(@Valid @RequestBody Login login, HttpServletRequest request) {
+        guard.assertNotLocked(login.tenant(), login.username());
         Account account = accounts.selectOne(new QueryWrapper<Account>().eq("tenant_id", login.tenant())
                 .eq("username", login.username()).eq("deleted", false));
         // Expensive password verification runs without holding a database lock.
         AuditTrail.loginAttempt(request, account, account == null ? accounts.knownTenant(login.tenant()) : account.tenantId);
+        tenants.requireUsable(login.tenant());
         if (login.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 ||
                 !encoder.matches(login.password(), account == null ? dummy : account.passwordHash)
                 || account == null || !account.enabled)
+        {
+            guard.failed(login.tenant(), login.username());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "租户、用户名或密码错误");
+        }
+        guard.clear(login.tenant(), login.username());
         return sessions.issue(account);
     }
 

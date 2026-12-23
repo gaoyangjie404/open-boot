@@ -153,8 +153,9 @@ public class UserManagementService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public View saveProfile(Long id, Save input) {
-        Account actor = accounts.requireAdmin();
+        Account actor = access.require("users", true);
         boolean create = id == null;
+        if (create) access.require("user:create", false);
         if (input.newTenantName != null) {
             if (!create || !actor.tenantManager)
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权创建租户");
@@ -175,6 +176,12 @@ public class UserManagementService {
         access.lockTenant(input.tenantId);
         if (!create && (moving || !input.enabled)) checkLeader(user);
         String dept = input.department == null ? (moving ? "" : user.departmentCode) : input.department;
+        if (create || moving) {
+            Integer limit = jdbc.queryForObject("SELECT max_users FROM sys_tenant WHERE tenant_id=?", Integer.class, input.tenantId);
+            long existing = accounts.selectCount(new QueryWrapper<Account>().eq("tenant_id", input.tenantId).eq("deleted", false));
+            if (limit != null && existing >= limit)
+                throw conflict("该租户账号数已达上限 " + limit + "，请调整上限或复用现有账号");
+        }
         String job = input.job == null ? (moving ? "" : user.jobCode) : input.job;
         access.validateAssignment(input.tenantId, input.role, dept, job);
         user.departmentCode = dept;
@@ -196,14 +203,19 @@ public class UserManagementService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reset(long id, Reset input) {
-        var user = mutable(accounts.requireAdmin(), id, input.revision);
+        var actor = access.require("users", true);
+        access.require("user:reset-password", false);
+        var user = mutable(actor, id, input.revision);
         user.passwordHash = hash(input.password);
+        jdbc.update("DELETE FROM sys_login_guard WHERE tenant_id=? AND username=?", user.tenantId, user.username);
         save(user, false);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void remove(long id, int revision) {
-        var user = mutable(accounts.requireAdmin(), id, revision);
+        var actor = access.require("users", true);
+        access.require("user:delete", false);
+        var user = mutable(actor, id, revision);
         ensureAnotherAdmin(user);
         checkLeader(user);
         user.departmentCode = "";

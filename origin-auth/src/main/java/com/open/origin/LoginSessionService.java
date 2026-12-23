@@ -26,6 +26,8 @@ public class LoginSessionService {
                 || !Objects.equals(current.tenantId, verified.tenantId)
                 || !Objects.equals(current.username, verified.username))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号资料已变化，请重新登录");
+        current.lastLoginAt = System.currentTimeMillis();
+        accounts.updateById(current);
         StpUtil.login(current.id);
         return Map.of("token", StpUtil.getTokenValue(), "tenant", current.tenantId, "username", current.username);
     }

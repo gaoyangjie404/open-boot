@@ -18,4 +18,5 @@ public class Account {
     public boolean deleted;
     public boolean tenantManager;
     public int revision;
+    public long lastLoginAt;
 }

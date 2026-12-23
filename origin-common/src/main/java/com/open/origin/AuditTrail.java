@@ -99,7 +99,7 @@ public class AuditTrail implements HandlerInterceptor, WebMvcConfigurer {
             if (org.get("code") instanceof String code && code.matches("[A-Za-z0-9_-]{1,24}"))
                 route = route.replace("{code}", code);
         }
-        if (route.startsWith("/api/system/users/{id}")
+        if ((route.startsWith("/api/system/users/{id}") || route.startsWith("/api/system/online/{id}"))
                 && request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof java.util.Map<?, ?> path
                 && path.get("id") instanceof String id && id.matches("[0-9]{1,19}"))
             route = route.replace("{id}", id);
