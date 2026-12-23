@@ -96,12 +96,10 @@ class AccountSecurityTest {
         accounts.insert(member);
         try (var token = mockStatic(StpUtil.class)) {
             token.when(StpUtil::getLoginIdAsLong).thenReturn(admin.id);
-            token.when(() -> StpUtil.searchTokenValue("", 0, -1, false)).thenReturn(List.of("t1", "t2", "t3", "t4"));
-            token.when(() -> StpUtil.getLoginIdByToken("t1")).thenReturn(admin.id);
-            token.when(() -> StpUtil.getLoginIdByToken("t2")).thenReturn(member.id);
-            token.when(() -> StpUtil.getLoginIdByToken("t3")).thenReturn(member.id);
-            token.when(() -> StpUtil.getLoginIdByToken("t4")).thenReturn(999999L);
-            token.when(() -> StpUtil.getSessionByLoginId(member.id, false)).thenReturn(null);
+            token.when(() -> StpUtil.getSessionByLoginId(admin.id, false)).thenReturn(new cn.dev33.satoken.session.SaSession());
+            token.when(() -> StpUtil.getSessionByLoginId(member.id, false)).thenReturn(new cn.dev33.satoken.session.SaSession());
+            token.when(() -> StpUtil.getTokenValueListByLoginId(admin.id)).thenReturn(List.of("t1"));
+            token.when(() -> StpUtil.getTokenValueListByLoginId(member.id)).thenReturn(List.of("t2", "t3"));
             mvc.perform(get("/api/system/online"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(2))

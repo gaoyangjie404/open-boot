@@ -24,4 +24,16 @@ public class MonitorController {
     public MonitorService.Cache cache() {
         return service.cache();
     }
+
+    @GetMapping("/server")
+    @Audited("查看服务器资源")
+    public MonitorService.Server server() {
+        return service.server();
+    }
+
+    @GetMapping("/pool")
+    @Audited("查看连接池监控")
+    public MonitorService.Pool pool() {
+        return service.pool();
+    }
 }

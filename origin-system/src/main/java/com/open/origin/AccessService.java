@@ -13,7 +13,7 @@ import java.util.Set;
 public class AccessService {
     private final AccountMapper accounts;
     private final JdbcTemplate jdbc;
-    static final Set<String> DELEGATED = Set.of("departments", "jobs", "logins", "operations", "ai-chat");
+    static final Set<String> DELEGATED = Set.of("departments", "jobs", "logins", "operations", "ai-chat", "tasks");
 
     public AccessService(AccountMapper accounts, JdbcTemplate jdbc) {
         this.accounts = accounts;
@@ -94,7 +94,12 @@ public class AccessService {
                 SELECT 'ai:knowledge-manage','知识库维护','AI 客服',510 UNION ALL
                 SELECT 'ai:support-claim','领取会话','AI 客服',520 UNION ALL
                 SELECT 'audit:export','导出日志','日志审计',610 UNION ALL
-                SELECT 'org:manage','组织管理','系统管理',710
+                SELECT 'org:manage','组织管理','系统管理',710 UNION ALL
+                SELECT 'task:create','新增任务','系统监控',810 UNION ALL
+                SELECT 'task:run','立即执行','系统监控',820 UNION ALL
+                SELECT 'task:status','启停任务','系统监控',830 UNION ALL
+                SELECT 'task:delete','删除任务','系统监控',840 UNION ALL
+                SELECT 'alert:manage','告警规则维护','系统监控',850
             ) b
             WHERE NOT EXISTS (SELECT 1 FROM sys_menu m WHERE m.tenant_id=? AND m.code=b.code)
             """, tenant, tenant);

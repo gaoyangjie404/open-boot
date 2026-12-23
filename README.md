@@ -119,9 +119,10 @@ java -jar origin-gateway/target/origin-gateway-1.0.0-SNAPSHOT.jar
 | 服务与缓存监控 | JVM/进程指标、MySQL/Redis 健康探测、Redis 汇总指标 | services/cache |
 | AI 智能问答 | RAG 流式问答、知识库 CRUD、文件导入 | ai-chat |
 | 人工客服 | 低相关度自动排队、手动转接、客服领取、WebSocket 收发 | support-chat |
+| 定时任务 | Cron 任务增删改、启停、立即执行、每次执行结果与失败原因记录 | tasks |
 | 接口文档 | 现有接口清单（只读） | api |
 
-开放平台（应用/授权/统计）、数据字典、参数配置、定时任务、代码生成、文件管理为规划入口，尚未接入业务接口。
+开放平台（应用/授权/统计）、数据字典、参数配置、代码生成、文件管理为规划入口，尚未接入业务接口。
 
 ## 数据看板
 

@@ -210,4 +210,17 @@ public class NoticeService {
         if (db.update("UPDATE sys_notice SET status='REVOKED' WHERE tenant_id=? AND id=? AND status='PUBLISHED'", actor.tenantId, id) != 1)
             throw missing();
     }
+
+    /** System-triggered alert notice: no login session, delivered to every enabled user of the tenant. */
+    @Transactional
+    public long publishSystem(String tenantId, String title, String content, String severity) {
+        db.update("INSERT INTO sys_notice(tenant_id,title,content,notice_type,severity,status,creator_id) "
+                + "VALUES (?,?,?,'ALERT',?,'PUBLISHED',0)", tenantId, title, content, severity);
+        Long generated = db.queryForObject("SELECT id FROM sys_notice WHERE tenant_id=? AND title=? AND status='PUBLISHED'",
+                Long.class, tenantId, title);
+        if (generated == null) throw new IllegalStateException("无法生成通知编号");
+        db.update("INSERT INTO sys_notice_recipient(tenant_id,notice_id,user_id) SELECT ?,?,id FROM sys_user WHERE tenant_id=? AND enabled=TRUE AND deleted=FALSE",
+                tenantId, generated, tenantId);
+        return generated;
+    }
 }
