@@ -65,7 +65,7 @@ public class NoticeService {
         String unreadClause = unreadOnly ? " AND r.is_read=FALSE" : "";
         String sql = """
                 SELECT n.id,n.title,n.content,n.notice_type,n.severity,r.is_read,
-                       DATE_FORMAT(n.published_at,'%Y-%m-%d %H:%i:%s'),n.status,0
+                       CAST(n.published_at AS CHAR),n.status,0
                 FROM sys_notice_recipient r JOIN sys_notice n
                   ON n.tenant_id=r.tenant_id AND n.id=r.notice_id
                 WHERE r.tenant_id=? AND r.user_id=? AND n.status='PUBLISHED'
@@ -196,7 +196,7 @@ public class NoticeService {
         String where = "WHERE n.tenant_id=?" + typeClause + keywordClause;
         String sql = """
                 SELECT n.id,n.title,n.content,n.notice_type,n.severity,FALSE,
-                       DATE_FORMAT(n.published_at,'%Y-%m-%d %H:%i:%s'),n.status,
+                       CAST(n.published_at AS CHAR),n.status,
                        (SELECT COUNT(*) FROM sys_notice_recipient r WHERE r.tenant_id=n.tenant_id AND r.notice_id=n.id)
                 FROM sys_notice n
                 """ + where + " ORDER BY n.published_at DESC,n.id DESC LIMIT ? OFFSET ?";

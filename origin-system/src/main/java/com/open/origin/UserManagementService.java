@@ -87,9 +87,9 @@ public class UserManagementService {
         access.limitUsers(query,actor);
         if (!keyword.isBlank()) {
             String term = keyword.strip();
-            query.and(q -> q.apply("LOCATE({0}, username) > 0", term)
-                    .or().apply("LOCATE({0}, nickname) > 0", term)
-                    .or().apply("LOCATE({0}, CAST(id AS CHAR(24))) > 0", term));
+            query.and(q -> q.apply("POSITION({0} IN username) > 0", term)
+                    .or().apply("POSITION({0} IN nickname) > 0", term)
+                    .or().apply("POSITION({0} IN CAST(id AS CHAR(24))) > 0", term));
         }
         long total = accounts.selectCount(query);
         query.orderByAsc("id").last("LIMIT " + size + " OFFSET " + ((page - 1L) * size));

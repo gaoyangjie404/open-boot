@@ -60,7 +60,6 @@ public class ProfileController {
 
     @PutMapping("/password")
     @Audited("修改本人密码")
-    @Transactional
     public Map<String, String> changePassword(@Valid @RequestBody Password input) {
         Account actor = accounts.requireActor();
         guard.assertNotLocked(actor.tenantId, actor.username);

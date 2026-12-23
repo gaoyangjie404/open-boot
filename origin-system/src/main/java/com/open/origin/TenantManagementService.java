@@ -44,7 +44,7 @@ public class TenantManagementService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请检查搜索条件和页码");
 
         String range = "(tenant_id=? OR (?=TRUE AND managed_by=?))";
-        String filter = " AND (?='' OR LOCATE(?, tenant_id)>0 OR LOCATE(?, tenant_name)>0)";
+        String filter = " AND (?='' OR POSITION(? IN tenant_id)>0 OR POSITION(? IN tenant_name)>0)";
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM sys_tenant WHERE " + range + filter,
                 Long.class, actor.tenantId, actor.tenantManager, actor.id, term, term, term);
         long offset = (page - 1L) * size;
@@ -56,7 +56,7 @@ public class TenantManagementService {
                        t.managed_by, t.status, t.expires_at, t.max_users
                 FROM sys_tenant t
                 WHERE (t.tenant_id=? OR (?=TRUE AND t.managed_by=?))
-                  AND (?='' OR LOCATE(?, t.tenant_id)>0 OR LOCATE(?, t.tenant_name)>0)
+                  AND (?='' OR POSITION(? IN t.tenant_id)>0 OR POSITION(? IN t.tenant_name)>0)
                 ORDER BY CASE WHEN t.tenant_id=? THEN 0 ELSE 1 END, t.tenant_id
                 LIMIT ? OFFSET ?
                 """, (rs, row) -> {

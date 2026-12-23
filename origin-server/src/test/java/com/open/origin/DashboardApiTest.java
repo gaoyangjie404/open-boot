@@ -15,8 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.hamcrest.Matchers.nullValue;
 
 @SpringBootTest(classes = OriginApplication.class, properties = {
-    "spring.datasource.url=jdbc:h2:mem:dashboard-api;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "spring.datasource.password=test", "spring.data.redis.password=test",
+    "spring.datasource.url=jdbc:h2:mem:dashboard-api;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+    "spring.datasource.password=test", "origin.database.type=postgresql", "spring.flyway.locations=classpath:db/migration/postgresql", "spring.flyway.validate-on-migrate=false", "spring.data.redis.password=test",
     "ORIGIN_ADMIN_PASSWORD=dashboard-api-test-secret"
 })
 @AutoConfigureMockMvc

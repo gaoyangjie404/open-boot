@@ -37,7 +37,7 @@ public class OnlineUserService {
         if (sessions.isEmpty() || term.length() > 60) return List.of();
         var query = new QueryWrapper<Account>().in("id", new ArrayList<>(sessions.keySet()))
                 .eq("tenant_id", actor.tenantId).eq("deleted", false)
-                .and(!term.isBlank(), q -> q.apply("LOCATE({0}, username) > 0", term).or().apply("LOCATE({0}, nickname) > 0", term));
+                .and(!term.isBlank(), q -> q.apply("POSITION({0} IN username) > 0", term).or().apply("POSITION({0} IN nickname) > 0", term));
         access.limitUsers(query, actor);
         List<View> result = new ArrayList<>();
         for (Account user : accounts.selectList(query.orderByDesc("last_login_at"))) {

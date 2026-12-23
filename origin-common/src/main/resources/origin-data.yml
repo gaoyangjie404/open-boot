@@ -3,6 +3,12 @@ spring:
     url: ${DB_URL:jdbc:mysql://127.0.0.1:23386/origin?connectionTimeZone=UTC&allowPublicKeyRetrieval=true}
     username: ${DB_USER:origin}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  flyway:
+    validate-on-migrate: false
+    locations: classpath:db/migration/mysql
   data:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
@@ -29,6 +35,8 @@ origin:
     embedding:
       base-url: ${OPENAI_EMBEDDING_BASE_URL:}
       api-key: ${OPENAI_EMBEDDING_API_KEY:}
+  database:
+    type: ${DB_TYPE:mysql}
 sa-token:
   token-name: origin-token
   timeout: 7200

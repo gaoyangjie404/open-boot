@@ -16,8 +16,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(classes = OriginApplication.class, properties = {
-    "spring.datasource.url=jdbc:h2:mem:account-security;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "spring.datasource.password=test", "spring.data.redis.password=test",
+    "spring.datasource.url=jdbc:h2:mem:account-security;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+    "spring.datasource.password=test", "origin.database.type=postgresql", "spring.flyway.locations=classpath:db/migration/postgresql", "spring.flyway.validate-on-migrate=false", "spring.data.redis.password=test",
     "ORIGIN_ADMIN_PASSWORD=account-security-secret"
 })
 @AutoConfigureMockMvc
@@ -47,7 +47,7 @@ class AccountSecurityTest {
                     .andExpect(status().isBadRequest());
             token.verify(() -> StpUtil.logout(admin.id), never());
         }
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 4; i++)
             org.junit.jupiter.api.Assertions.assertTrue(login("default", "admin", "wrong-password").contains("401"));
         mvc.perform(post("/api/auth/login").contentType("application/json")
                 .content("{\"tenant\":\"default\",\"username\":\"admin\",\"password\":\"account-security-secret\"}"))

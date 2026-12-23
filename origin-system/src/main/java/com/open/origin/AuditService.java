@@ -80,7 +80,7 @@ public class AuditService {
     private static void contains(StringBuilder sql, List<Object> args, String column, String value, int limit) {
         if (value == null || value.isBlank()) return;
         if (value.length() > limit) throw invalid();
-        sql.append(" AND LOCATE(?, ").append(column).append(") > 0");
+        sql.append(" AND POSITION(? IN ").append(column).append(") > 0");
         args.add(value.strip());
     }
 }

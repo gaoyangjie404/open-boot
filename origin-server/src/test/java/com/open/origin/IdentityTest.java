@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(classes = OriginApplication.class, properties = {
-    "spring.datasource.url=jdbc:h2:mem:origin;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "spring.datasource.password=test", "spring.data.redis.password=test",
+    "spring.datasource.url=jdbc:h2:mem:origin;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+    "spring.datasource.password=test", "origin.database.type=postgresql", "spring.flyway.locations=classpath:db/migration/postgresql", "spring.flyway.validate-on-migrate=false", "spring.data.redis.password=test",
     "ORIGIN_ADMIN_PASSWORD=local-test-secret"
 })
 class IdentityTest {
