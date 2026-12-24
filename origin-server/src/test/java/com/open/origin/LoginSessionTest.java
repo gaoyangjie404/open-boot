@@ -32,10 +32,10 @@ class LoginSessionTest {
         Account snapshot = accounts.find("default", "admin");
         try (var token = mockStatic(StpUtil.class)) {
             jdbc.update("UPDATE sys_user SET revision=revision+1,password_hash=? WHERE id=?", "changed", snapshot.id);
-            assertEquals(401, assertThrows(ResponseStatusException.class, () -> sessions.issue(snapshot)).getStatusCode().value());
+            assertEquals(401, assertThrows(ResponseStatusException.class, () -> sessions.issue(snapshot, "", "")).getStatusCode().value());
             Account beforeMove = accounts.find("default", "admin");
             jdbc.update("UPDATE sys_user SET tenant_id='moved' WHERE id=?", snapshot.id);
-            assertEquals(401, assertThrows(ResponseStatusException.class, () -> sessions.issue(beforeMove)).getStatusCode().value());
+            assertEquals(401, assertThrows(ResponseStatusException.class, () -> sessions.issue(beforeMove, "", "")).getStatusCode().value());
             jdbc.update("UPDATE sys_user SET tenant_id='default' WHERE id=?", snapshot.id);
             token.verifyNoInteractions();
         }
@@ -56,7 +56,7 @@ class LoginSessionTest {
                         return null;
                     });
                     token.when(StpUtil::getTokenValue).thenReturn("test-token");
-                    return sessions.issue(snapshot);
+                    return sessions.issue(snapshot, "", "");
                 }
             });
             try {

@@ -19,4 +19,6 @@ public class Account {
     public boolean tenantManager;
     public int revision;
     public long lastLoginAt;
+    public String loginIp = "";
+    public String loginDevice = "";
 }

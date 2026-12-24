@@ -17,7 +17,7 @@ public class LoginSessionService {
     public LoginSessionService(AccountMapper accounts) { this.accounts = accounts; }
 
     @Transactional
-    public Map<String, String> issue(Account verified) {
+    public Map<String, String> issue(Account verified, String loginIp, String loginDevice) {
         // User management holds the same row lock through its session revocation.
         // Either we see the new version, or that operation revokes the token issued here.
         Account current = accounts.selectOne(new QueryWrapper<Account>().eq("id", verified.id).last("FOR UPDATE"));
@@ -27,6 +27,8 @@ public class LoginSessionService {
                 || !Objects.equals(current.username, verified.username))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号资料已变化，请重新登录");
         current.lastLoginAt = System.currentTimeMillis();
+        current.loginIp = loginIp != null ? loginIp : "";
+        current.loginDevice = loginDevice != null ? loginDevice : "";
         accounts.updateById(current);
         StpUtil.login(current.id);
         return Map.of("token", StpUtil.getTokenValue(), "tenant", current.tenantId, "username", current.username);

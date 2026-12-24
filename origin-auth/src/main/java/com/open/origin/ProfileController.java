@@ -1,6 +1,7 @@
 package com.open.origin;
 
 import cn.dev33.satoken.stp.StpUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -33,7 +34,8 @@ public class ProfileController {
     }
 
     public record Me(String id, String username, String nickname, String tenant, String role,
-                     String department, String job, long lastLoginAt) {}
+                     String department, String job, long lastLoginAt, String loginIp, String loginDevice) {}
+
     public record Nickname(@NotNull @Size(max=60) String nickname) {}
     public record Password(@NotBlank @Size(max=72) String oldPassword, @NotBlank @Size(max=72) String newPassword) {}
 
@@ -45,7 +47,7 @@ public class ProfileController {
     public Me me() {
         Account actor = accounts.requireActor();
         return new Me(actor.id.toString(), actor.username, actor.nickname, actor.tenantId, actor.roleCode,
-                actor.departmentCode, actor.jobCode, actor.lastLoginAt);
+                actor.departmentCode, actor.jobCode, actor.lastLoginAt, actor.loginIp, actor.loginDevice);
     }
 
     @PutMapping("/profile")
@@ -60,7 +62,7 @@ public class ProfileController {
 
     @PutMapping("/password")
     @Audited("修改本人密码")
-    public Map<String, String> changePassword(@Valid @RequestBody Password input) {
+    public Map<String, String> changePassword(@Valid @RequestBody Password input, HttpServletRequest request) {
         Account actor = accounts.requireActor();
         guard.assertNotLocked(actor.tenantId, actor.username);
         if (!encoder.matches(input.oldPassword(), actor.passwordHash)) {
@@ -77,6 +79,9 @@ public class ProfileController {
         guard.clear(actor.tenantId, actor.username);
         StpUtil.logout(actor.id);
         // The caller keeps working: the new password is already verified, so a fresh token is issued directly.
-        return sessions.issue(actor);
+        String ip = request.getRemoteAddr();
+        String device = request.getHeader("User-Agent");
+        if (device != null && device.length() > 200) device = device.substring(0, 200);
+        return sessions.issue(actor, ip, device);
     }
 }

@@ -75,12 +75,23 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "租户、用户名或密码错误");
         }
         guard.clear(login.tenant(), login.username());
-        return sessions.issue(account);
+        String ip = clientIp(request);
+        String device = request.getHeader("User-Agent");
+        if (device != null && device.length() > 200) device = device.substring(0, 200);
+        return sessions.issue(account, ip, device);
     }
 
     @PostMapping("/logout")
     @Audited("退出登录")
     public void logout() {
         StpUtil.logout();
+    }
+
+    private static String clientIp(HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip != null && !ip.isBlank()) return ip.split(",")[0].trim();
+        ip = request.getHeader("X-Real-IP");
+        if (ip != null && !ip.isBlank()) return ip.trim();
+        return request.getRemoteAddr();
     }
 }
